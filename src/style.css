@@ -43,36 +43,44 @@ body {
 body {
   font-family: 'Noto Sans SC', sans-serif;
   color: var(--text);
-  background:
-    radial-gradient(circle at top left, rgba(255, 212, 126, 0.9), transparent 28%),
-    radial-gradient(circle at right 20%, rgba(214, 69, 45, 0.14), transparent 24%),
-    linear-gradient(135deg, #f9f3e8 0%, #f4e5d0 48%, #f6efe3 100%);
+  background: #f8efe2;
 }
 
-body::before,
-body::after {
+/* Soft, slowly drifting warm gradient. A fixed, oversized layer moved with transform
+   keeps it smooth on phones (no repaint, no background-attachment issues on iOS). */
+body::before {
   content: '';
   position: fixed;
-  inset: auto;
-  border-radius: 999px;
+  inset: -50%;
+  z-index: -1;
   pointer-events: none;
-  filter: blur(8px);
+  background: linear-gradient(
+    125deg,
+    #fdf7ee 0%,
+    #f9e7d0 18%,
+    #f6dccb 34%,
+    #f3e6d6 50%,
+    #fbeed9 66%,
+    #f5ddd0 82%,
+    #fdf7ee 100%
+  );
+  animation: background-drift 40s ease-in-out infinite alternate;
 }
 
-body::before {
-  width: 18rem;
-  height: 18rem;
-  right: -5rem;
-  top: 4rem;
-  background: rgba(255, 212, 126, 0.55);
+@keyframes background-drift {
+  from {
+    transform: translate3d(-12%, -8%, 0);
+  }
+
+  to {
+    transform: translate3d(12%, 8%, 0);
+  }
 }
 
-body::after {
-  width: 12rem;
-  height: 12rem;
-  left: -2rem;
-  bottom: 4rem;
-  background: rgba(214, 69, 45, 0.16);
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
+  }
 }
 
 button,
