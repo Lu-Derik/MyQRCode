@@ -128,12 +128,15 @@ app.innerHTML = `
             <input id="decode-image-input" type="file" accept="image/*" />
           </label>
           <div id="paste-target" class="paste-target" tabindex="0" data-i18n-aria-label="decode.pasteAria">
-            <strong data-i18n="decode.pasteTitle"></strong>
-            <span data-i18n="decode.pasteHint"></span>
+            <strong class="hint-fine" data-i18n="decode.pasteTitle"></strong>
+            <span class="hint-fine" data-i18n="decode.pasteHint"></span>
+            <strong class="hint-touch" data-i18n="decode.pasteTitleTouch"></strong>
+            <span class="hint-touch" data-i18n="decode.pasteHintTouch"></span>
+            <button id="paste-button" type="button" class="ghost subtle" data-i18n="decode.pasteButton" hidden></button>
           </div>
           <div class="camera-controls">
             <button id="start-camera-button" type="button" data-i18n="camera.start"></button>
-            <button id="stop-camera-button" type="button" class="ghost" disabled data-i18n="camera.stop"></button>
+            <button id="stop-camera-button" type="button" class="ghost" hidden data-i18n="camera.stop"></button>
           </div>
           <figure id="decode-preview" class="decode-preview" hidden>
             <video id="camera-video" class="camera-video" playsinline muted hidden></video>
@@ -165,6 +168,8 @@ app.innerHTML = `
           </div>
         </label>
 
+        <div id="mobile-preview-slot" class="mobile-preview-slot"></div>
+
         <div class="controls">
           <label class="field" for="size-input">
             <span data-i18n="size.label"></span>
@@ -179,7 +184,7 @@ app.innerHTML = `
           </label>
         </div>
 
-        <div class="controls controls-double">
+        <div class="controls controls-double color-row">
           <label class="field" for="dark-color-input">
             <span data-i18n="color.dark"></span>
             <input id="dark-color-input" type="color" value="#102a43" />
@@ -223,6 +228,7 @@ app.innerHTML = `
 
         <div class="actions">
           <button id="download-button" type="button"></button>
+          <button id="share-button" type="button" class="ghost" data-i18n="actions.share" hidden></button>
           <button id="clear-button" type="button" class="ghost" data-i18n="actions.clear"></button>
         </div>
       </div>
@@ -332,6 +338,14 @@ const decodePreview = document.querySelector('#decode-preview');
 const decodedQrCanvas = document.querySelector('#decoded-qr-canvas');
 const decodePreviewCaption = document.querySelector('#decode-preview-caption');
 const previewCard = document.querySelector('.preview-card');
+const previewPanel = document.querySelector('.preview-panel');
+const mobilePreviewSlot = document.querySelector('#mobile-preview-slot');
+const actionsBar = document.querySelector('.actions');
+const pasteButton = document.querySelector('#paste-button');
+const shareButton = document.querySelector('#share-button');
+const compactLayout = window.matchMedia('(max-width: 920px)');
+const touchDevice = window.matchMedia('(hover: none) and (pointer: coarse)');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const CAMERA_SCAN_INTERVAL_MS = 120;
 let cameraStream = null;
 let cameraFrame = null;
@@ -734,6 +748,11 @@ function showDecodedText(text, errorCorrectionLevel) {
   previewCard.classList.remove('is-updated');
   void previewCard.offsetWidth; // restart the highlight animation
   previewCard.classList.add('is-updated');
+
+  // On narrow screens the preview is not visible next to the decoder; bring it into view.
+  if (compactLayout.matches) {
+    previewCard.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'center' });
+  }
 }
 
 function clearDecodedPreview() {
@@ -777,7 +796,8 @@ function stopCameraScan() {
   decodedQrCanvas.hidden = !hasDecodedQr;
   decodePreview.hidden = !hasDecodedQr;
   startCameraButton.disabled = false;
-  stopCameraButton.disabled = true;
+  startCameraButton.hidden = false;
+  stopCameraButton.hidden = true;
 }
 
 function scanCameraFrame(timestamp) {
@@ -834,7 +854,8 @@ startCameraButton.addEventListener('click', async () => {
     decodePreview.classList.add('is-scanning');
     decodePreview.hidden = false;
     await cameraVideo.play();
-    stopCameraButton.disabled = false;
+    startCameraButton.hidden = true;
+    stopCameraButton.hidden = false;
     setMessage(decodeStatus, 'camera.scanning');
     lastCameraScanAt = 0;
     cameraFrame = requestAnimationFrame(scanCameraFrame);
@@ -896,6 +917,45 @@ pasteTarget.addEventListener('drop', async (event) => {
   }
 });
 
+pasteButton.hidden = !navigator.clipboard?.read;
+// On touch devices without async clipboard access the paste area has nothing to offer.
+function updatePasteTarget() {
+  pasteTarget.hidden = touchDevice.matches && pasteButton.hidden;
+}
+touchDevice.addEventListener('change', updatePasteTarget);
+updatePasteTarget();
+
+pasteButton.addEventListener('click', async () => {
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      const type = item.types.find((itemType) => itemType.startsWith('image/'));
+      if (type) {
+        const blob = await item.getType(type);
+        await processDecodeImage(new File([blob], '', { type }));
+        return;
+      }
+    }
+    setMessage(decodeStatus, 'decode.clipboardEmpty');
+  } catch (error) {
+    setMessage(decodeStatus, error.name === 'NotAllowedError' ? 'decode.clipboardDenied' : 'decode.clipboardEmpty');
+  }
+});
+
+// Phones: show the live preview (with its download/share buttons) right below the input,
+// instead of after every setting. Desktop keeps the side-by-side layout.
+function placePreview() {
+  if (compactLayout.matches) {
+    mobilePreviewSlot.append(previewCard);
+    previewCard.append(actionsBar);
+  } else {
+    previewPanel.append(previewCard);
+    mobilePreviewSlot.parentElement.append(actionsBar);
+  }
+}
+compactLayout.addEventListener('change', placePreview);
+placePreview();
+
 copyDecodedButton.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(decodedContent.textContent);
@@ -937,6 +997,7 @@ async function renderQrCode() {
     statusText.textContent = t('status.waiting');
     hintText.textContent = t('hint.waiting');
     downloadButton.disabled = true;
+    shareButton.disabled = true;
     downloadButton.textContent = t('actions.download');
     return;
   }
@@ -948,6 +1009,7 @@ async function renderQrCode() {
     canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
     updateCapacityMeter(byteLength, null);
     downloadButton.disabled = true;
+    shareButton.disabled = true;
     downloadButton.textContent = t('actions.download');
     const tooLong = /too big|cannot contain/i.test(error.message);
     statusText.textContent = t(tooLong ? 'status.tooBig' : 'status.failed');
@@ -995,11 +1057,13 @@ async function renderQrCode() {
       ? t('hint.dense', { version: qrData.version })
       : t('hint.ready');
     downloadButton.disabled = false;
+    shareButton.disabled = false;
     downloadButton.textContent = t('actions.downloadSized', { size: exportSize });
   } catch (error) {
     statusText.textContent = t('status.failed');
     hintText.textContent = t('hint.failed');
     downloadButton.disabled = true;
+    shareButton.disabled = true;
     downloadButton.textContent = t('actions.download');
     console.error(error);
   }
@@ -1087,6 +1151,37 @@ downloadButton.addEventListener('click', () => {
   link.download = `qrcode-${timestamp}.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();
+});
+
+// Built synchronously so navigator.share() still runs inside the tap's user activation (Safari).
+function canvasToPngFile() {
+  const bytes = atob(canvas.toDataURL('image/png').split(',')[1]);
+  const buffer = new Uint8Array(bytes.length);
+  for (let index = 0; index < bytes.length; index += 1) {
+    buffer[index] = bytes.charCodeAt(index);
+  }
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  return new File([buffer], `qrcode-${timestamp}.png`, { type: 'image/png' });
+}
+
+// Web Share with files lets phones save the image to Photos or send it to a chat app.
+try {
+  shareButton.hidden = !navigator.canShare?.({
+    files: [new File([new Uint8Array(1)], 'qrcode.png', { type: 'image/png' })]
+  });
+} catch {
+  shareButton.hidden = true;
+}
+
+shareButton.addEventListener('click', async () => {
+  try {
+    const file = canvasToPngFile();
+    await navigator.share({ files: [file] });
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      downloadButton.click();
+    }
+  }
 });
 
 clearButton.addEventListener('click', () => {

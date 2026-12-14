@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#d6452d"/>
+  <g fill="#fffaf0">
+    <path fill-rule="evenodd" d="M96 96h120v120H96zm28 28v64h64v-64z"/>
+    <rect x="138" y="138" width="36" height="36" rx="4"/>
+    <path fill-rule="evenodd" d="M296 96h120v120H296zm28 28v64h64v-64z"/>
+    <rect x="338" y="138" width="36" height="36" rx="4"/>
+    <path fill-rule="evenodd" d="M96 296h120v120H96zm28 28v64h64v-64z"/>
+    <rect x="138" y="338" width="36" height="36" rx="4"/>
+    <rect x="296" y="296" width="44" height="44" rx="6"/>
+    <rect x="372" y="296" width="44" height="44" rx="6"/>
+    <rect x="334" y="334" width="44" height="44" rx="6"/>
+    <rect x="296" y="372" width="44" height="44" rx="6"/>
+    <rect x="372" y="372" width="44" height="44" rx="6"/>
+  </g>
+</svg>

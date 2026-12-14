@@ -210,6 +210,18 @@ h1 {
   gap: 10px;
 }
 
+.paste-target .hint-touch {
+  display: none;
+}
+
+#paste-button {
+  margin-top: 8px;
+}
+
+.mobile-preview-slot:empty {
+  display: none;
+}
+
 .paste-target.is-dragging {
   border-color: var(--brand);
   background: rgba(214, 69, 45, 0.08);
@@ -617,9 +629,106 @@ button.ghost {
   }
 }
 
+/* Touch screens: copy for tapping instead of keyboard/drag, and finger-sized sliders. */
+@media (hover: none) and (pointer: coarse) {
+  .paste-target .hint-fine {
+    display: none;
+  }
+
+  .paste-target .hint-touch {
+    display: block;
+  }
+
+  .paste-target {
+    cursor: default;
+  }
+
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 44px;
+    background: transparent;
+  }
+
+  input[type='range']::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(16, 42, 67, 0.14);
+  }
+
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 28px;
+    height: 28px;
+    margin-top: -10px;
+    border: 4px solid #fffaf0;
+    border-radius: 50%;
+    background: var(--brand);
+    box-shadow: 0 2px 8px rgba(16, 42, 67, 0.25);
+  }
+
+  input[type='range']::-moz-range-track {
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(16, 42, 67, 0.14);
+  }
+
+  input[type='range']::-moz-range-progress {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--brand);
+  }
+
+  input[type='range']::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border: 4px solid #fffaf0;
+    border-radius: 50%;
+    background: var(--brand);
+    box-shadow: 0 2px 8px rgba(16, 42, 67, 0.25);
+  }
+}
+
 @media (max-width: 920px) {
   #app {
     padding: 18px;
+  }
+
+  /* iOS Safari zooms into form fields whose text is smaller than 16px. */
+  input,
+  select,
+  textarea,
+  .language-switch select {
+    font-size: 16px;
+  }
+
+  .language-switch select {
+    min-height: 44px;
+  }
+
+  /* The preview card is moved into the composer by main.js. */
+  .preview-panel {
+    display: none;
+  }
+
+  .mobile-preview-slot .preview-card {
+    padding: 18px;
+    gap: 14px;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.46);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .mobile-preview-slot .preview-card:not(.is-updated) {
+    animation: none;
+  }
+
+  .mobile-preview-slot #qr-canvas {
+    width: min(100%, 280px);
+    margin: 0 auto;
+    padding: 14px;
   }
 
   .shell {
@@ -655,6 +764,54 @@ button.ghost {
 
   .template-fields {
     grid-template-columns: 1fr;
+  }
+
+  #app {
+    padding: 10px;
+  }
+
+  .hero-panel {
+    padding: 22px 16px;
+  }
+
+  .composer {
+    margin-top: 22px;
+  }
+
+  .decode-panel,
+  .template-panel {
+    padding: 14px;
+    border-radius: 20px;
+  }
+
+  .mobile-preview-slot .preview-card {
+    padding: 14px;
+    border-radius: 20px;
+  }
+
+  /* Template choices as one swipeable row of chips. */
+  .template-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -14px;
+    padding: 2px 14px 6px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .template-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .template-tabs .template-tab {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 44px;
+    scroll-snap-align: start;
+  }
+
+  .controls.color-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .logo-row {
