@@ -165,11 +165,15 @@ app.innerHTML = `
         <label class="field field-large" for="content-input">
           <span>输入内容</span>
           <textarea id="content-input" placeholder="输入任意内容，例如 https://example.com、Wi-Fi 信息、备注文本...">https://example.com</textarea>
+          <div class="capacity-meter" aria-live="polite">
+            <div class="capacity-bar"><span id="capacity-fill"></span></div>
+            <p id="capacity-text" class="microcopy"></p>
+          </div>
         </label>
 
         <div class="controls">
           <label class="field" for="size-input">
-            <span>尺寸</span>
+            <span>最小导出尺寸</span>
             <input id="size-input" type="range" min="160" max="420" step="20" value="260" />
             <strong id="size-value">260 px</strong>
           </label>
@@ -263,6 +267,15 @@ const clearButton = document.querySelector('#clear-button');
 const statusText = document.querySelector('#status-text');
 const hintText = document.querySelector('#hint-text');
 const canvas = document.querySelector('#qr-canvas');
+const capacityMeter = document.querySelector('.capacity-meter');
+const capacityFill = document.querySelector('#capacity-fill');
+const capacityText = document.querySelector('#capacity-text');
+// Version 40 byte-mode capacity per error correction level (QR spec).
+const MAX_BYTES_BY_LEVEL = { L: 2953, M: 2331, Q: 1663, H: 1273 };
+const MIN_PIXELS_PER_MODULE = 8;
+const DENSE_VERSION_WARNING = 25;
+const utf8Encoder = new TextEncoder();
+let renderToken = 0;
 const decodeImageInput = document.querySelector('#decode-image-input');
 const decodeStatus = document.querySelector('#decode-status');
 const decodeResult = document.querySelector('#decode-result');
@@ -420,11 +433,12 @@ async function drawLogoOverlay() {
   }
 
   const context = canvas.getContext('2d');
-  const logoSize = Math.round(state.size * 0.22);
+  const canvasSize = canvas.width;
+  const logoSize = Math.round(canvasSize * 0.22);
   const padding = Math.max(10, Math.round(logoSize * 0.18));
   const frameSize = logoSize + padding * 2;
-  const x = Math.round((state.size - frameSize) / 2);
-  const y = Math.round((state.size - frameSize) / 2);
+  const x = Math.round((canvasSize - frameSize) / 2);
+  const y = Math.round((canvasSize - frameSize) / 2);
   const radius = Math.max(16, Math.round(frameSize * 0.22));
 
   context.save();
@@ -432,7 +446,7 @@ async function drawLogoOverlay() {
   drawRoundedRect(context, x, y, frameSize, frameSize, radius);
   context.fill();
   context.shadowColor = 'rgba(16, 42, 67, 0.18)';
-  context.shadowBlur = 18;
+  context.shadowBlur = Math.round(canvasSize * 0.035);
   context.drawImage(state.logoImage, x + padding, y + padding, logoSize, logoSize);
   context.restore();
 }
@@ -840,26 +854,75 @@ copyDecodedButton.addEventListener('click', async () => {
   }
 });
 
+function updateCapacityMeter(byteLength, version) {
+  const maxBytes = MAX_BYTES_BY_LEVEL[state.errorCorrectionLevel];
+  const ratio = Math.min(1, byteLength / maxBytes);
+  const overflow = version === null && byteLength > 0;
+
+  capacityFill.style.width = `${overflow ? 100 : Math.round(ratio * 100)}%`;
+  capacityMeter.classList.toggle('is-warning', !overflow && version !== null && version >= DENSE_VERSION_WARNING);
+  capacityMeter.classList.toggle('is-over', overflow);
+
+  let text = `${byteLength} / ${maxBytes} 字节（容错等级 ${state.errorCorrectionLevel}）`;
+  if (version !== null) {
+    const modules = 17 + 4 * version;
+    text += ` · 版本 ${version}，${modules}×${modules} 模块`;
+  }
+  capacityText.textContent = text;
+}
+
 async function renderQrCode() {
+  const token = ++renderToken;
   const trimmedContent = state.content.trim();
+  const byteLength = utf8Encoder.encode(trimmedContent).length;
 
   sizeValue.textContent = `${state.size} px`;
   marginValue.textContent = `${state.margin}`;
-  canvas.width = state.size;
-  canvas.height = state.size;
 
   if (!trimmedContent) {
-    const context = canvas.getContext('2d');
-    context.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.width = state.size;
+    canvas.height = state.size;
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    updateCapacityMeter(0, null);
     statusText.textContent = '等待输入';
     hintText.textContent = '先输入内容，再生成二维码。';
     downloadButton.disabled = true;
+    downloadButton.textContent = '下载 PNG';
     return;
   }
 
+  let qrData;
   try {
-    await QRCode.toCanvas(canvas, trimmedContent, {
-      width: state.size,
+    qrData = QRCode.create(trimmedContent, { errorCorrectionLevel: state.errorCorrectionLevel });
+  } catch (error) {
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    updateCapacityMeter(byteLength, null);
+    downloadButton.disabled = true;
+    downloadButton.textContent = '下载 PNG';
+    const tooLong = /too big|cannot contain/i.test(error.message);
+    statusText.textContent = tooLong ? '超出容量' : '生成失败';
+    if (tooLong) {
+      const maxBytes = MAX_BYTES_BY_LEVEL[state.errorCorrectionLevel];
+      const lowerLevel = state.errorCorrectionLevel !== 'L'
+        ? `，或把容错等级降到 L（最多约 ${MAX_BYTES_BY_LEVEL.L} 字节）`
+        : '';
+      hintText.textContent = `内容约 ${byteLength} 字节，超出容错等级 ${state.errorCorrectionLevel} 的上限（约 ${maxBytes} 字节）。请缩短内容${lowerLevel}。`;
+    } else {
+      hintText.textContent = '当前输入无法转换为二维码，请调整后重试。';
+      console.error(error);
+    }
+    return;
+  }
+
+  // Draw every module as a whole number of pixels so dense codes stay scannable.
+  const totalModules = qrData.modules.size + state.margin * 2;
+  const scale = Math.max(MIN_PIXELS_PER_MODULE, Math.ceil(state.size / totalModules));
+  const exportSize = totalModules * scale;
+
+  try {
+    const offscreen = document.createElement('canvas');
+    await QRCode.toCanvas(offscreen, trimmedContent, {
+      scale,
       margin: state.margin,
       errorCorrectionLevel: state.errorCorrectionLevel,
       color: {
@@ -867,14 +930,25 @@ async function renderQrCode() {
         light: state.lightColor
       }
     });
+    if (token !== renderToken) return; // a newer render has started
+
+    canvas.width = offscreen.width;
+    canvas.height = offscreen.height;
+    canvas.getContext('2d').drawImage(offscreen, 0, 0);
     await drawLogoOverlay();
+
+    updateCapacityMeter(byteLength, qrData.version);
     statusText.textContent = '已生成';
-    hintText.textContent = '二维码已同步到预览区，可直接下载 PNG。';
+    hintText.textContent = qrData.version >= DENSE_VERSION_WARNING
+      ? `内容较多，二维码很密（版本 ${qrData.version}）。打印或展示时请尽量放大，摄像头可能难以识别。`
+      : '二维码已同步到预览区，可直接下载 PNG。';
     downloadButton.disabled = false;
+    downloadButton.textContent = `下载 PNG（${exportSize}×${exportSize} px）`;
   } catch (error) {
     statusText.textContent = '生成失败';
     hintText.textContent = '当前输入无法转换为二维码，请调整后重试。';
     downloadButton.disabled = true;
+    downloadButton.textContent = '下载 PNG';
     console.error(error);
   }
 }
