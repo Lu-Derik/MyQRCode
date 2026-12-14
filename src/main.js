@@ -149,10 +149,7 @@ app.innerHTML = `
           <p id="decode-status" class="microcopy" aria-live="polite">支持 PNG、JPG、WebP 等常见图片格式。</p>
           <div id="decode-result" class="decode-result" hidden>
             <pre id="decoded-content"></pre>
-            <div class="decode-actions">
-              <button id="copy-decoded-button" type="button" class="ghost subtle">复制识别内容</button>
-              <button id="use-decoded-button" type="button" class="ghost subtle">填入生成器</button>
-            </div>
+            <button id="copy-decoded-button" type="button" class="ghost subtle">复制识别内容</button>
           </div>
         </section>
 
@@ -259,7 +256,7 @@ const pasteTarget = document.querySelector('#paste-target');
 const decodePreview = document.querySelector('#decode-preview');
 const decodedQrCanvas = document.querySelector('#decoded-qr-canvas');
 const decodePreviewCaption = document.querySelector('#decode-preview-caption');
-const useDecodedButton = document.querySelector('#use-decoded-button');
+const previewCard = document.querySelector('.preview-card');
 const CAMERA_SCAN_INTERVAL_MS = 120;
 let cameraStream = null;
 let cameraFrame = null;
@@ -515,9 +512,19 @@ function showDecodedQr(sourceCanvas, location, caption) {
   decodePreview.classList.remove('is-scanning');
 }
 
+// Show the decoded text and load it into the generator, which re-renders the preview QR code.
 function showDecodedText(text) {
   decodedContent.textContent = text;
   decodeResult.hidden = false;
+
+  state.template = 'free';
+  state.templateValues.free = { raw: text };
+  renderTemplateFields();
+  applyTemplateContent();
+
+  previewCard.classList.remove('is-updated');
+  void previewCard.offsetWidth; // restart the highlight animation
+  previewCard.classList.add('is-updated');
 }
 
 function clearDecodedPreview() {
@@ -540,7 +547,7 @@ async function processDecodeImage(file) {
     const { result, sourceCanvas } = await decodeQrImage(file);
     showDecodedQr(sourceCanvas, result.location, `来自${sourceName}`);
     showDecodedText(result.data);
-    decodeStatus.textContent = `识别成功${file.name ? `：${file.name}` : '，来自粘贴的图片'}`;
+    decodeStatus.textContent = `识别成功${file.name ? `：${file.name}` : '，来自粘贴的图片'}，已填入输入内容并重新生成二维码。`;
   } catch (error) {
     clearDecodedPreview();
     decodeStatus.textContent = error.message || '图片读取失败，请换一张图片重试。';
@@ -591,7 +598,7 @@ function scanCameraFrame(timestamp) {
   if (result) {
     showDecodedQr(cameraScanCanvas, result.location, '来自摄像头');
     showDecodedText(result.data);
-    decodeStatus.textContent = '摄像头识别成功。';
+    decodeStatus.textContent = '摄像头识别成功，已填入输入内容并重新生成二维码。';
     stopCameraScan();
   }
 }
@@ -680,15 +687,6 @@ pasteTarget.addEventListener('drop', async (event) => {
   } else {
     decodeStatus.textContent = '请拖入图片文件。';
   }
-});
-
-useDecodedButton.addEventListener('click', () => {
-  state.template = 'free';
-  state.templateValues.free = { raw: decodedContent.textContent };
-  renderTemplateFields();
-  applyTemplateContent();
-  decodeStatus.textContent = '已填入生成器，可继续编辑或下载二维码。';
-  contentInput.focus();
 });
 
 copyDecodedButton.addEventListener('click', async () => {
