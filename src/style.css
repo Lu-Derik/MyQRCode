@@ -17,6 +17,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -190,14 +194,65 @@ h1 {
   gap: 10px;
 }
 
+.paste-target.is-dragging {
+  border-color: var(--brand);
+  background: rgba(214, 69, 45, 0.08);
+}
+
+.decode-preview {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
 .camera-video {
   display: block;
   width: min(100%, 480px);
   max-height: 320px;
-  justify-self: center;
   border-radius: 18px;
   background: #102a43;
   object-fit: cover;
+}
+
+.decode-preview.is-scanning .camera-video {
+  outline: 2px solid rgba(214, 69, 45, 0.55);
+  outline-offset: 3px;
+  animation: scan-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes scan-pulse {
+  50% {
+    outline-color: rgba(214, 69, 45, 0.15);
+  }
+}
+
+.decoded-qr-canvas {
+  display: block;
+  width: min(100%, 220px);
+  height: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(16, 42, 67, 0.1);
+}
+
+.decode-preview figcaption {
+  margin: 0;
+  text-align: center;
+}
+
+.decode-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decode-preview.is-scanning .camera-video {
+    animation: none;
+  }
 }
 
 .decode-result {

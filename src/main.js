@@ -133,19 +133,26 @@ app.innerHTML = `
             <span>选择包含 QR Code 的图片</span>
             <input id="decode-image-input" type="file" accept="image/*" />
           </label>
-          <div class="paste-target" tabindex="0" aria-label="二维码图片粘贴区域">
-            <strong>也可以粘贴图片</strong>
-            <span>点击这里，然后按 Ctrl/⌘+V</span>
+          <div id="paste-target" class="paste-target" tabindex="0" aria-label="二维码图片粘贴或拖放区域">
+            <strong>也可以粘贴或拖放图片</strong>
+            <span>点击这里后按 Ctrl/⌘+V，或把图片拖到这里</span>
           </div>
           <div class="camera-controls">
             <button id="start-camera-button" type="button">开启摄像头扫描</button>
             <button id="stop-camera-button" type="button" class="ghost" disabled>停止扫描</button>
           </div>
-          <video id="camera-video" class="camera-video" playsinline muted hidden></video>
+          <figure id="decode-preview" class="decode-preview" hidden>
+            <video id="camera-video" class="camera-video" playsinline muted hidden></video>
+            <canvas id="decoded-qr-canvas" class="decoded-qr-canvas" aria-label="识别到的二维码" hidden></canvas>
+            <figcaption id="decode-preview-caption" class="microcopy"></figcaption>
+          </figure>
           <p id="decode-status" class="microcopy" aria-live="polite">支持 PNG、JPG、WebP 等常见图片格式。</p>
           <div id="decode-result" class="decode-result" hidden>
             <pre id="decoded-content"></pre>
-            <button id="copy-decoded-button" type="button" class="ghost subtle">复制识别内容</button>
+            <div class="decode-actions">
+              <button id="copy-decoded-button" type="button" class="ghost subtle">复制识别内容</button>
+              <button id="use-decoded-button" type="button" class="ghost subtle">填入生成器</button>
+            </div>
           </div>
         </section>
 
@@ -248,9 +255,17 @@ const copyDecodedButton = document.querySelector('#copy-decoded-button');
 const startCameraButton = document.querySelector('#start-camera-button');
 const stopCameraButton = document.querySelector('#stop-camera-button');
 const cameraVideo = document.querySelector('#camera-video');
+const pasteTarget = document.querySelector('#paste-target');
+const decodePreview = document.querySelector('#decode-preview');
+const decodedQrCanvas = document.querySelector('#decoded-qr-canvas');
+const decodePreviewCaption = document.querySelector('#decode-preview-caption');
+const useDecodedButton = document.querySelector('#use-decoded-button');
+const CAMERA_SCAN_INTERVAL_MS = 120;
 let cameraStream = null;
 let cameraFrame = null;
 let cameraScanCanvas = null;
+let lastCameraScanAt = 0;
+let hasDecodedQr = false;
 
 const state = {
   template: 'free',
@@ -352,7 +367,7 @@ function renderTemplateFields() {
           <span>${field.label}</span>
           ${
             isLongField
-              ? `<textarea id="field-${field.key}" data-field-key="${field.key}" placeholder="${field.placeholder ?? ''}">${values[field.key] ?? ''}</textarea>`
+              ? `<textarea id="field-${field.key}" data-field-key="${field.key}" placeholder="${field.placeholder ?? ''}">${escapeHtml(values[field.key] ?? '')}</textarea>`
               : `<input id="field-${field.key}" data-field-key="${field.key}" type="text" value="${escapeHtml(values[field.key] ?? '')}" placeholder="${field.placeholder ?? ''}" />`
           }
         </label>
@@ -432,43 +447,102 @@ function readLogoFile(file) {
   });
 }
 
+function scanCanvasForQr(scanCanvas, context) {
+  const pixels = context.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+  return jsQR(pixels.data, scanCanvas.width, scanCanvas.height, { inversionAttempts: 'attemptBoth' });
+}
+
 async function decodeQrImage(file) {
   if (!file.type.startsWith('image/')) {
     throw new Error('请选择有效的图片文件。');
   }
 
-  const image = await createImageBitmap(file);
+  let image;
+  try {
+    image = await createImageBitmap(file);
+  } catch {
+    throw new Error('图片读取失败，请换一张图片重试。');
+  }
+
   const scale = Math.min(1, 2400 / Math.max(image.width, image.height));
-  const width = Math.max(1, Math.round(image.width * scale));
-  const height = Math.max(1, Math.round(image.height * scale));
   const scanCanvas = document.createElement('canvas');
-  scanCanvas.width = width;
-  scanCanvas.height = height;
+  scanCanvas.width = Math.max(1, Math.round(image.width * scale));
+  scanCanvas.height = Math.max(1, Math.round(image.height * scale));
   const context = scanCanvas.getContext('2d', { willReadFrequently: true });
-  context.drawImage(image, 0, 0, width, height);
+  context.drawImage(image, 0, 0, scanCanvas.width, scanCanvas.height);
   image.close();
 
-  const pixels = context.getImageData(0, 0, width, height);
-  const result = jsQR(pixels.data, width, height, { inversionAttempts: 'attemptBoth' });
+  const result = scanCanvasForQr(scanCanvas, context);
 
   if (!result) {
     throw new Error('没有在这张图片中找到可识别的二维码。');
   }
 
-  return result.data;
+  return { result, sourceCanvas: scanCanvas };
+}
+
+// Crop the detected QR code (plus a quiet-zone margin) out of the source image and show it.
+function showDecodedQr(sourceCanvas, location, caption) {
+  const corners = [
+    location.topLeftCorner,
+    location.topRightCorner,
+    location.bottomRightCorner,
+    location.bottomLeftCorner
+  ];
+  const xs = corners.map((point) => point.x);
+  const ys = corners.map((point) => point.y);
+  const qrSize = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const padding = qrSize * 0.12;
+  const left = Math.max(0, Math.floor(Math.min(...xs) - padding));
+  const top = Math.max(0, Math.floor(Math.min(...ys) - padding));
+  const right = Math.min(sourceCanvas.width, Math.ceil(Math.max(...xs) + padding));
+  const bottom = Math.min(sourceCanvas.height, Math.ceil(Math.max(...ys) + padding));
+  const cropWidth = Math.max(1, right - left);
+  const cropHeight = Math.max(1, bottom - top);
+  const outputScale = Math.min(2, 520 / Math.max(cropWidth, cropHeight));
+
+  decodedQrCanvas.width = Math.round(cropWidth * outputScale);
+  decodedQrCanvas.height = Math.round(cropHeight * outputScale);
+  const context = decodedQrCanvas.getContext('2d');
+  context.imageSmoothingEnabled = outputScale < 1;
+  context.drawImage(sourceCanvas, left, top, cropWidth, cropHeight, 0, 0, decodedQrCanvas.width, decodedQrCanvas.height);
+
+  hasDecodedQr = true;
+  decodedQrCanvas.hidden = false;
+  cameraVideo.hidden = true;
+  decodePreviewCaption.textContent = caption;
+  decodePreview.hidden = false;
+  decodePreview.classList.remove('is-scanning');
+}
+
+function showDecodedText(text) {
+  decodedContent.textContent = text;
+  decodeResult.hidden = false;
+}
+
+function clearDecodedPreview() {
+  hasDecodedQr = false;
+  decodedQrCanvas.hidden = true;
+  decodePreview.hidden = true;
+  decodeResult.hidden = true;
 }
 
 async function processDecodeImage(file) {
-  decodeResult.hidden = true;
-
   if (!file) return;
 
-  decodeStatus.textContent = `正在识别${file.name ? `「${file.name}」` : '粘贴的图片'}中的二维码…`;
+  if (cameraStream) {
+    stopCameraScan();
+  }
+
+  const sourceName = file.name ? `「${file.name}」` : '粘贴的图片';
+  decodeStatus.textContent = `正在识别${sourceName}中的二维码…`;
   try {
-    decodedContent.textContent = await decodeQrImage(file);
-    decodeResult.hidden = false;
+    const { result, sourceCanvas } = await decodeQrImage(file);
+    showDecodedQr(sourceCanvas, result.location, `来自${sourceName}`);
+    showDecodedText(result.data);
     decodeStatus.textContent = `识别成功${file.name ? `：${file.name}` : '，来自粘贴的图片'}`;
   } catch (error) {
+    clearDecodedPreview();
     decodeStatus.textContent = error.message || '图片读取失败，请换一张图片重试。';
   }
 }
@@ -482,39 +556,44 @@ function stopCameraScan() {
   cameraStream = null;
   cameraVideo.srcObject = null;
   cameraVideo.hidden = true;
+  decodePreview.classList.remove('is-scanning');
+  // Fall back to the last decoded QR code, or hide the preview area entirely.
+  decodedQrCanvas.hidden = !hasDecodedQr;
+  decodePreview.hidden = !hasDecodedQr;
   startCameraButton.disabled = false;
   stopCameraButton.disabled = true;
 }
 
-function scanCameraFrame() {
-  if (!cameraStream || cameraVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-    cameraFrame = requestAnimationFrame(scanCameraFrame);
+function scanCameraFrame(timestamp) {
+  cameraFrame = requestAnimationFrame(scanCameraFrame);
+
+  if (
+    !cameraStream ||
+    cameraVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+    timestamp - lastCameraScanAt < CAMERA_SCAN_INTERVAL_MS
+  ) {
     return;
   }
+  lastCameraScanAt = timestamp;
 
   const width = cameraVideo.videoWidth;
   const height = cameraVideo.videoHeight;
-  if (width && height) {
-    const scale = Math.min(1, 960 / Math.max(width, height));
-    const scanWidth = Math.max(1, Math.round(width * scale));
-    const scanHeight = Math.max(1, Math.round(height * scale));
-    cameraScanCanvas ??= document.createElement('canvas');
-    cameraScanCanvas.width = scanWidth;
-    cameraScanCanvas.height = scanHeight;
-    const context = cameraScanCanvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(cameraVideo, 0, 0, scanWidth, scanHeight);
-    const pixels = context.getImageData(0, 0, scanWidth, scanHeight);
-    const result = jsQR(pixels.data, scanWidth, scanHeight, { inversionAttempts: 'attemptBoth' });
+  if (!width || !height) return;
 
-    if (result) {
-      decodedContent.textContent = result.data;
-      decodeResult.hidden = false;
-      decodeStatus.textContent = '摄像头识别成功。';
-      stopCameraScan();
-      return;
-    }
+  const scale = Math.min(1, 960 / Math.max(width, height));
+  cameraScanCanvas ??= document.createElement('canvas');
+  cameraScanCanvas.width = Math.max(1, Math.round(width * scale));
+  cameraScanCanvas.height = Math.max(1, Math.round(height * scale));
+  const context = cameraScanCanvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(cameraVideo, 0, 0, cameraScanCanvas.width, cameraScanCanvas.height);
+  const result = scanCanvasForQr(cameraScanCanvas, context);
+
+  if (result) {
+    showDecodedQr(cameraScanCanvas, result.location, '来自摄像头');
+    showDecodedText(result.data);
+    decodeStatus.textContent = '摄像头识别成功。';
+    stopCameraScan();
   }
-  cameraFrame = requestAnimationFrame(scanCameraFrame);
 }
 
 startCameraButton.addEventListener('click', async () => {
@@ -528,14 +607,20 @@ startCameraButton.addEventListener('click', async () => {
   try {
     try {
       cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-    } catch {
+    } catch (error) {
+      if (error.name === 'NotAllowedError') throw error;
       cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     }
     cameraVideo.srcObject = cameraStream;
+    decodedQrCanvas.hidden = true;
     cameraVideo.hidden = false;
+    decodePreviewCaption.textContent = '将二维码置于画面中央';
+    decodePreview.classList.add('is-scanning');
+    decodePreview.hidden = false;
     await cameraVideo.play();
     stopCameraButton.disabled = false;
     decodeStatus.textContent = '正在扫描，请将二维码对准摄像头。';
+    lastCameraScanAt = 0;
     cameraFrame = requestAnimationFrame(scanCameraFrame);
   } catch (error) {
     stopCameraScan();
@@ -548,6 +633,17 @@ startCameraButton.addEventListener('click', async () => {
 stopCameraButton.addEventListener('click', () => {
   stopCameraScan();
   decodeStatus.textContent = '已停止摄像头扫描。';
+});
+
+// Release the camera when the page is hidden or closed.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && cameraStream) {
+    stopCameraScan();
+    decodeStatus.textContent = '页面切到后台，已自动停止摄像头扫描。';
+  }
+});
+window.addEventListener('pagehide', () => {
+  if (cameraStream) stopCameraScan();
 });
 
 decodeImageInput.addEventListener('change', async (event) => {
@@ -566,6 +662,33 @@ document.addEventListener('paste', async (event) => {
     event.preventDefault();
     await processDecodeImage(imageFile);
   }
+});
+
+pasteTarget.addEventListener('dragover', (event) => {
+  event.preventDefault();
+  pasteTarget.classList.add('is-dragging');
+});
+pasteTarget.addEventListener('dragleave', () => {
+  pasteTarget.classList.remove('is-dragging');
+});
+pasteTarget.addEventListener('drop', async (event) => {
+  event.preventDefault();
+  pasteTarget.classList.remove('is-dragging');
+  const imageFile = [...(event.dataTransfer?.files ?? [])].find((file) => file.type.startsWith('image/'));
+  if (imageFile) {
+    await processDecodeImage(imageFile);
+  } else {
+    decodeStatus.textContent = '请拖入图片文件。';
+  }
+});
+
+useDecodedButton.addEventListener('click', () => {
+  state.template = 'free';
+  state.templateValues.free = { raw: decodedContent.textContent };
+  renderTemplateFields();
+  applyTemplateContent();
+  decodeStatus.textContent = '已填入生成器，可继续编辑或下载二维码。';
+  contentInput.focus();
 });
 
 copyDecodedButton.addEventListener('click', async () => {
@@ -618,10 +741,6 @@ async function renderQrCode() {
 contentInput.addEventListener('input', (event) => {
   state.content = event.target.value;
   getTemplateValues('free').raw = event.target.value;
-
-  if (state.template === 'free') {
-    state.templateValues.free.raw = event.target.value;
-  }
 
   renderQrCode();
 });
