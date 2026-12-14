@@ -109,7 +109,10 @@ app.innerHTML = `
     <section class="hero-panel">
       <div class="hero-top">
         <p class="eyebrow">Pure Frontend QR Studio</p>
-        <div id="language-switch" class="language-switch" role="group" data-i18n-aria-label="lang.label"></div>
+        <label class="language-switch">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 0c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9m0-18C9.6 5.5 8.4 8.5 8.4 12s1.2 6.5 3.6 9M3.5 9h17M3.5 15h17"/></svg>
+          <select id="language-switch" data-i18n-aria-label="lang.label"></select>
+        </label>
       </div>
       <h1 data-i18n="hero.title"></h1>
       <p class="hero-copy" data-i18n="hero.copy"></p>
@@ -277,14 +280,10 @@ function setMessage(element, key, params = {}) {
 }
 
 function renderLanguageSwitch() {
-  const current = getLanguage();
   languageSwitch.innerHTML = LANGUAGES.map(
-    ({ code, label }) => `
-      <button type="button" class="language-option ${code === current ? 'is-active' : ''}" data-lang="${code}" aria-pressed="${code === current}">
-        ${label}
-      </button>
-    `
+    ({ code, label, htmlLang }) => `<option value="${code}" lang="${htmlLang}">${label}</option>`
   ).join('');
+  languageSwitch.value = getLanguage();
 }
 
 function applyStaticTranslations() {
@@ -316,10 +315,8 @@ function applyLanguage() {
   renderQrCode();
 }
 
-languageSwitch.addEventListener('click', (event) => {
-  const button = event.target.closest('[data-lang]');
-  if (!button || button.dataset.lang === getLanguage()) return;
-  setLanguage(button.dataset.lang);
+languageSwitch.addEventListener('change', (event) => {
+  setLanguage(event.target.value);
   applyLanguage();
 });
 const decodeImageInput = document.querySelector('#decode-image-input');

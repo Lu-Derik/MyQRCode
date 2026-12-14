@@ -21,6 +21,19 @@
   display: none !important;
 }
 
+/* Prefer native CJK fonts for languages that Noto Sans SC does not style idiomatically. */
+html:lang(zh-Hant) body {
+  font-family: 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', 'Noto Sans SC', sans-serif;
+}
+
+html:lang(ja) body {
+  font-family: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', Meiryo, sans-serif;
+}
+
+html:lang(ko) body {
+  font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+}
+
 html,
 body {
   margin: 0;
@@ -515,29 +528,38 @@ button.ghost {
 }
 
 .language-switch {
+  position: relative;
   display: inline-flex;
-  padding: 4px;
+  align-items: center;
+  color: var(--muted);
+}
+
+.language-switch svg {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+}
+
+.language-switch select {
+  appearance: none;
+  min-height: 0;
+  padding: 7px 34px 7px 34px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.6);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23486581' stroke-width='1.6'/%3E%3C/svg%3E")
+      no-repeat right 14px center,
+    rgba(255, 255, 255, 0.6);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.language-switch .language-option {
-  width: auto;
-  padding: 6px 14px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.language-switch .language-option:hover {
-  transform: none;
-  background: rgba(16, 42, 67, 0.06);
-}
-
-.language-switch .language-option.is-active {
-  background: var(--text);
-  color: #fffaf0;
+.language-switch select:focus-visible {
+  outline: 2px solid rgba(214, 69, 45, 0.5);
+  outline-offset: 2px;
 }
 
 .capacity-meter {
