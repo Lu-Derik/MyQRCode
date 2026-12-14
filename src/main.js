@@ -193,6 +193,23 @@ app.innerHTML = `
           </label>
         </div>
 
+        <div class="controls controls-double">
+          <label class="field" for="ec-level-input">
+            <span>容错等级</span>
+            <select id="ec-level-input">
+              <option value="L">L · 约 7%</option>
+              <option value="M" selected>M · 约 15%</option>
+              <option value="Q">Q · 约 25%</option>
+              <option value="H">H · 约 30%</option>
+            </select>
+          </label>
+
+          <div class="field">
+            <span>说明</span>
+            <p id="ec-level-note" class="microcopy">等级越高越耐污损、越适合加 Logo，但图案更密。识别二维码时会自动沿用原码的等级。</p>
+          </div>
+        </div>
+
         <div class="controls controls-double logo-row">
           <label class="field" for="logo-input">
             <span>中心 Logo</span>
@@ -231,6 +248,8 @@ const sizeInput = document.querySelector('#size-input');
 const marginInput = document.querySelector('#margin-input');
 const darkColorInput = document.querySelector('#dark-color-input');
 const lightColorInput = document.querySelector('#light-color-input');
+const ecLevelInput = document.querySelector('#ec-level-input');
+const ecLevelNote = document.querySelector('#ec-level-note');
 const logoInput = document.querySelector('#logo-input');
 const removeLogoButton = document.querySelector('#remove-logo-button');
 const logoName = document.querySelector('#logo-name');
@@ -276,6 +295,7 @@ const state = {
   margin: Number(marginInput.value),
   darkColor: darkColorInput.value,
   lightColor: lightColorInput.value,
+  errorCorrectionLevel: ecLevelInput.value,
   logoImage: null,
   logoName: ''
 };
@@ -446,7 +466,122 @@ function readLogoFile(file) {
 
 function scanCanvasForQr(scanCanvas, context) {
   const pixels = context.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
-  return jsQR(pixels.data, scanCanvas.width, scanCanvas.height, { inversionAttempts: 'attemptBoth' });
+  const result = jsQR(pixels.data, scanCanvas.width, scanCanvas.height, { inversionAttempts: 'attemptBoth' });
+
+  if (result) {
+    result.errorCorrectionLevel = detectErrorCorrectionLevel(pixels, result);
+  }
+
+  return result;
+}
+
+const EC_LEVEL_LABELS = { L: 'L（约 7%）', M: 'M（约 15%）', Q: 'Q（约 25%）', H: 'H（约 30%）' };
+// Format-info error correction bits, per the QR spec: 01 = L, 00 = M, 11 = Q, 10 = H.
+const EC_LEVEL_BY_BITS = ['M', 'L', 'H', 'Q'];
+const FORMAT_INFO_CODES = Array.from({ length: 32 }, (_, data) => {
+  let remainder = data << 10;
+  for (let bit = 14; bit >= 10; bit -= 1) {
+    if (remainder & (1 << bit)) {
+      remainder ^= 0x537 << (bit - 10);
+    }
+  }
+  return { code: ((data << 10) | remainder) ^ 0x5412, level: EC_LEVEL_BY_BITS[data >> 3] };
+});
+
+// Perspective transform mapping the unit square onto the quadrilateral p0..p3 (clockwise from top-left).
+function createSquareToQuadMapping(p0, p1, p2, p3) {
+  const dx3 = p0.x - p1.x + p2.x - p3.x;
+  const dy3 = p0.y - p1.y + p2.y - p3.y;
+  let a13 = 0;
+  let a23 = 0;
+
+  if (dx3 !== 0 || dy3 !== 0) {
+    const dx1 = p1.x - p2.x;
+    const dx2 = p3.x - p2.x;
+    const dy1 = p1.y - p2.y;
+    const dy2 = p3.y - p2.y;
+    const denominator = dx1 * dy2 - dx2 * dy1;
+    a13 = (dx3 * dy2 - dx2 * dy3) / denominator;
+    a23 = (dx1 * dy3 - dx3 * dy1) / denominator;
+  }
+
+  const a11 = p1.x - p0.x + a13 * p1.x;
+  const a21 = p3.x - p0.x + a23 * p3.x;
+  const a12 = p1.y - p0.y + a13 * p1.y;
+  const a22 = p3.y - p0.y + a23 * p3.y;
+
+  return (u, v) => {
+    const w = a13 * u + a23 * v + 1;
+    return { x: (a11 * u + a21 * v + p0.x) / w, y: (a12 * u + a22 * v + p0.y) / w };
+  };
+}
+
+// jsQR does not report the error correction level, so read the 15 format-info bits from the image ourselves.
+function detectErrorCorrectionLevel(pixels, result) {
+  const { location, version } = result;
+  if (!location || !version) return null;
+
+  const dimension = 17 + 4 * version;
+  const mapToImage = createSquareToQuadMapping(
+    location.topLeftCorner,
+    location.topRightCorner,
+    location.bottomRightCorner,
+    location.bottomLeftCorner
+  );
+  const luminanceAt = (column, row) => {
+    const point = mapToImage((column + 0.5) / dimension, (row + 0.5) / dimension);
+    const x = Math.min(pixels.width - 1, Math.max(0, Math.round(point.x)));
+    const y = Math.min(pixels.height - 1, Math.max(0, Math.round(point.y)));
+    const index = (y * pixels.width + x) * 4;
+    return pixels.data[index] * 0.299 + pixels.data[index + 1] * 0.587 + pixels.data[index + 2] * 0.114;
+  };
+
+  // Finder pattern reference modules: (3,3) is always dark, (1,1) always light. Works for inverted codes too.
+  const darkReference = luminanceAt(3, 3);
+  const lightReference = luminanceAt(1, 1);
+  if (Math.abs(darkReference - lightReference) < 24) return null;
+
+  const isDark = (column, row) => {
+    const value = luminanceAt(column, row);
+    return Math.abs(value - darkReference) < Math.abs(value - lightReference);
+  };
+
+  const readFormatCopies = (get) => {
+    let first = 0;
+    for (let x = 0; x <= 8; x += 1) if (x !== 6) first = (first << 1) | get(x, 8);
+    for (let y = 7; y >= 0; y -= 1) if (y !== 6) first = (first << 1) | get(8, y);
+    let second = 0;
+    for (let y = dimension - 1; y >= dimension - 7; y -= 1) second = (second << 1) | get(8, y);
+    for (let x = dimension - 8; x < dimension; x += 1) second = (second << 1) | get(x, 8);
+    return [first, second];
+  };
+
+  const bitCount = (value) => {
+    let count = 0;
+    for (let rest = value; rest; rest &= rest - 1) count += 1;
+    return count;
+  };
+
+  // Also try the transposed reading, in case jsQR decoded a mirrored code.
+  const readings = [
+    ...readFormatCopies((x, y) => (isDark(x, y) ? 1 : 0)),
+    ...readFormatCopies((x, y) => (isDark(y, x) ? 1 : 0))
+  ];
+  let best = { distance: Infinity, level: null };
+  for (const reading of readings) {
+    for (const { code, level } of FORMAT_INFO_CODES) {
+      const distance = bitCount(reading ^ code);
+      if (distance < best.distance) best = { distance, level };
+    }
+  }
+
+  return best.distance <= 3 ? best.level : null;
+}
+
+function setErrorCorrectionLevel(level, note) {
+  state.errorCorrectionLevel = level;
+  ecLevelInput.value = level;
+  ecLevelNote.textContent = note;
 }
 
 async function decodeQrImage(file) {
@@ -512,10 +647,17 @@ function showDecodedQr(sourceCanvas, location, caption) {
   decodePreview.classList.remove('is-scanning');
 }
 
-// Show the decoded text and load it into the generator, which re-renders the preview QR code.
-function showDecodedText(text) {
+// Show the decoded text and load it into the generator (with the original error correction level),
+// which re-renders the preview QR code.
+function showDecodedText(text, errorCorrectionLevel) {
   decodedContent.textContent = text;
   decodeResult.hidden = false;
+
+  if (errorCorrectionLevel) {
+    setErrorCorrectionLevel(errorCorrectionLevel, `已沿用原二维码的容错等级 ${EC_LEVEL_LABELS[errorCorrectionLevel]}。`);
+  } else {
+    ecLevelNote.textContent = `未能读取原二维码的容错等级，保持当前设置 ${EC_LEVEL_LABELS[state.errorCorrectionLevel]}。`;
+  }
 
   state.template = 'free';
   state.templateValues.free = { raw: text };
@@ -546,7 +688,7 @@ async function processDecodeImage(file) {
   try {
     const { result, sourceCanvas } = await decodeQrImage(file);
     showDecodedQr(sourceCanvas, result.location, `来自${sourceName}`);
-    showDecodedText(result.data);
+    showDecodedText(result.data, result.errorCorrectionLevel);
     decodeStatus.textContent = `识别成功${file.name ? `：${file.name}` : '，来自粘贴的图片'}，已填入输入内容并重新生成二维码。`;
   } catch (error) {
     clearDecodedPreview();
@@ -597,7 +739,7 @@ function scanCameraFrame(timestamp) {
 
   if (result) {
     showDecodedQr(cameraScanCanvas, result.location, '来自摄像头');
-    showDecodedText(result.data);
+    showDecodedText(result.data, result.errorCorrectionLevel);
     decodeStatus.textContent = '摄像头识别成功，已填入输入内容并重新生成二维码。';
     stopCameraScan();
   }
@@ -719,6 +861,7 @@ async function renderQrCode() {
     await QRCode.toCanvas(canvas, trimmedContent, {
       width: state.size,
       margin: state.margin,
+      errorCorrectionLevel: state.errorCorrectionLevel,
       color: {
         dark: state.darkColor,
         light: state.lightColor
@@ -760,6 +903,11 @@ darkColorInput.addEventListener('input', (event) => {
 
 lightColorInput.addEventListener('input', (event) => {
   state.lightColor = event.target.value;
+  renderQrCode();
+});
+
+ecLevelInput.addEventListener('change', (event) => {
+  setErrorCorrectionLevel(event.target.value, `已手动设置容错等级 ${EC_LEVEL_LABELS[event.target.value]}。`);
   renderQrCode();
 });
 
