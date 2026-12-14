@@ -127,9 +127,9 @@ textarea {
 h1 {
   margin: 18px 0 12px;
   font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(2.6rem, 4vw, 4.8rem);
-  line-height: 0.94;
-  max-width: 10ch;
+  font-size: clamp(1.9rem, 3vw, 2.6rem);
+  line-height: 1.15;
+  text-wrap: balance;
 }
 
 .hero-copy {

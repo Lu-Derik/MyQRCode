@@ -4,7 +4,7 @@ const messages = {
     'meta.description': '将任意文本、链接或自由输入即时转换成二维码。',
     'lang.label': '语言',
 
-    'hero.title': '把任何输入，立即变成二维码。',
+    'hero.title': '把任何输入立即变成二维码',
     'hero.copy': '支持文本、链接、联系方式、命令片段，全部在浏览器本地生成，不经过服务器。',
 
     'decode.title': '解析二维码图片',
@@ -124,7 +124,7 @@ const messages = {
     'meta.description': 'Turn any text, link or free-form input into a QR code instantly.',
     'lang.label': 'Language',
 
-    'hero.title': 'Turn any input into a QR code, instantly.',
+    'hero.title': 'Turn any input into a QR code instantly',
     'hero.copy': 'Text, links, contacts and command snippets are all generated locally in your browser and never sent to a server.',
 
     'decode.title': 'Decode a QR image',
