@@ -2,6 +2,12 @@
 
 A pure frontend QR code generator built with Vite. Live at https://qrcode.unibuy.fun
 
+## Languages
+
+The UI supports Chinese (中文) and English. The language is chosen from, in order: a `?lang=zh` / `?lang=en` URL parameter, the user's last choice (saved in `localStorage`), then the browser language (Chinese for `zh-*`, otherwise English). Switch any time with the 中文 / EN toggle at the top of the page.
+
+All UI strings live in `src/i18n.js`; add a key to both the `zh` and `en` tables when adding new text.
+
 ## Development
 
 ```bash

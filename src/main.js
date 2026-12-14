@@ -1,32 +1,28 @@
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
 import './style.css';
+import { LANGUAGES, getLanguage, setLanguage, t } from './i18n.js';
 
 const app = document.querySelector('#app');
 
 const templateDefinitions = {
   free: {
-    label: '自由输入',
-    hint: '输入任意文本、链接或备注。',
     buildContent: (fields) => fields.raw ?? ''
   },
   wifi: {
-    label: 'Wi-Fi',
-    hint: '生成可供手机直接识别的 Wi-Fi 配置。',
     fields: [
-      { key: 'ssid', label: '网络名称', placeholder: 'MyWiFi' },
-      { key: 'password', label: '密码', placeholder: '12345678' },
+      { key: 'ssid', placeholder: 'MyWiFi' },
+      { key: 'password', placeholder: '12345678' },
       {
         key: 'encryption',
-        label: '加密方式',
         type: 'select',
         options: [
           { value: 'WPA', label: 'WPA/WPA2' },
           { value: 'WEP', label: 'WEP' },
-          { value: 'nopass', label: '无密码' }
+          { value: 'nopass', labelKey: 'templates.wifi.nopass' }
         ]
       },
-      { key: 'hidden', label: '隐藏网络', type: 'checkbox' }
+      { key: 'hidden', type: 'checkbox' }
     ],
     buildContent: (fields) => {
       if (!fields.ssid) {
@@ -40,16 +36,14 @@ const templateDefinitions = {
     }
   },
   contact: {
-    label: '名片',
-    hint: '输出 vCard 文本，方便手机扫码保存联系人。',
     fields: [
-      { key: 'name', label: '姓名', placeholder: '张三' },
-      { key: 'org', label: '公司', placeholder: 'Acme Studio' },
-      { key: 'title', label: '职位', placeholder: 'Product Designer' },
-      { key: 'phone', label: '电话', placeholder: '+86 13800000000' },
-      { key: 'email', label: '邮箱', placeholder: 'name@example.com' },
-      { key: 'website', label: '网站', placeholder: 'https://example.com' },
-      { key: 'address', label: '地址', placeholder: '上海市静安区 XX 路 100 号' }
+      { key: 'name' },
+      { key: 'org', placeholder: 'Acme Studio' },
+      { key: 'title', placeholder: 'Product Designer' },
+      { key: 'phone', placeholder: '+86 13800000000' },
+      { key: 'email', placeholder: 'name@example.com' },
+      { key: 'website', placeholder: 'https://example.com' },
+      { key: 'address' }
     ],
     buildContent: (fields) => {
       if (!fields.name && !fields.phone && !fields.email) {
@@ -71,11 +65,9 @@ const templateDefinitions = {
     }
   },
   sms: {
-    label: '短信',
-    hint: '扫码后可直接打开短信编辑页。',
     fields: [
-      { key: 'phone', label: '收件号码', placeholder: '+86 13800000000' },
-      { key: 'message', label: '短信内容', placeholder: '你好，稍后联系。' }
+      { key: 'phone', placeholder: '+86 13800000000' },
+      { key: 'message' }
     ],
     buildContent: (fields) => {
       if (!fields.phone) {
@@ -86,12 +78,10 @@ const templateDefinitions = {
     }
   },
   email: {
-    label: '邮箱',
-    hint: '扫码后可直接打开邮件客户端。',
     fields: [
-      { key: 'to', label: '收件邮箱', placeholder: 'hello@example.com' },
-      { key: 'subject', label: '主题', placeholder: '合作咨询' },
-      { key: 'body', label: '正文', placeholder: '你好，我想进一步了解。' }
+      { key: 'to', placeholder: 'hello@example.com' },
+      { key: 'subject' },
+      { key: 'body' }
     ],
     buildContent: (fields) => {
       if (!fields.to) {
@@ -117,54 +107,55 @@ const templateDefinitions = {
 app.innerHTML = `
   <main class="shell">
     <section class="hero-panel">
-      <p class="eyebrow">Pure Frontend QR Studio</p>
-      <h1>把任何输入，立即变成二维码。</h1>
-      <p class="hero-copy">
-        支持文本、链接、联系方式、命令片段，全部在浏览器本地生成，不经过服务器。
-      </p>
+      <div class="hero-top">
+        <p class="eyebrow">Pure Frontend QR Studio</p>
+        <div id="language-switch" class="language-switch" role="group" data-i18n-aria-label="lang.label"></div>
+      </div>
+      <h1 data-i18n="hero.title"></h1>
+      <p class="hero-copy" data-i18n="hero.copy"></p>
 
       <div class="composer">
         <section class="decode-panel">
           <div class="section-head">
-            <span>解析二维码图片</span>
-            <p>文件选择或粘贴图片，均在浏览器本地处理</p>
+            <span data-i18n="decode.title"></span>
+            <p data-i18n="decode.subtitle"></p>
           </div>
           <label class="field" for="decode-image-input">
-            <span>选择包含 QR Code 的图片</span>
+            <span data-i18n="decode.fileLabel"></span>
             <input id="decode-image-input" type="file" accept="image/*" />
           </label>
-          <div id="paste-target" class="paste-target" tabindex="0" aria-label="二维码图片粘贴或拖放区域">
-            <strong>也可以粘贴或拖放图片</strong>
-            <span>点击这里后按 Ctrl/⌘+V，或把图片拖到这里</span>
+          <div id="paste-target" class="paste-target" tabindex="0" data-i18n-aria-label="decode.pasteAria">
+            <strong data-i18n="decode.pasteTitle"></strong>
+            <span data-i18n="decode.pasteHint"></span>
           </div>
           <div class="camera-controls">
-            <button id="start-camera-button" type="button">开启摄像头扫描</button>
-            <button id="stop-camera-button" type="button" class="ghost" disabled>停止扫描</button>
+            <button id="start-camera-button" type="button" data-i18n="camera.start"></button>
+            <button id="stop-camera-button" type="button" class="ghost" disabled data-i18n="camera.stop"></button>
           </div>
           <figure id="decode-preview" class="decode-preview" hidden>
             <video id="camera-video" class="camera-video" playsinline muted hidden></video>
-            <canvas id="decoded-qr-canvas" class="decoded-qr-canvas" aria-label="识别到的二维码" hidden></canvas>
+            <canvas id="decoded-qr-canvas" class="decoded-qr-canvas" data-i18n-aria-label="decode.previewAria" hidden></canvas>
             <figcaption id="decode-preview-caption" class="microcopy"></figcaption>
           </figure>
-          <p id="decode-status" class="microcopy" aria-live="polite">支持 PNG、JPG、WebP 等常见图片格式。</p>
+          <p id="decode-status" class="microcopy" aria-live="polite"></p>
           <div id="decode-result" class="decode-result" hidden>
             <pre id="decoded-content"></pre>
-            <button id="copy-decoded-button" type="button" class="ghost subtle">复制识别内容</button>
+            <button id="copy-decoded-button" type="button" class="ghost subtle" data-i18n="decode.copy"></button>
           </div>
         </section>
 
         <section class="template-panel">
           <div class="section-head">
-            <span>常用模板</span>
-            <p id="template-hint">输入任意文本、链接或备注。</p>
+            <span data-i18n="templates.title"></span>
+            <p id="template-hint"></p>
           </div>
           <div id="template-tabs" class="template-tabs"></div>
           <div id="template-fields" class="template-fields"></div>
         </section>
 
         <label class="field field-large" for="content-input">
-          <span>输入内容</span>
-          <textarea id="content-input" placeholder="输入任意内容，例如 https://example.com、Wi-Fi 信息、备注文本...">https://example.com</textarea>
+          <span data-i18n="content.label"></span>
+          <textarea id="content-input" data-i18n-placeholder="content.placeholder">https://example.com</textarea>
           <div class="capacity-meter" aria-live="polite">
             <div class="capacity-bar"><span id="capacity-fill"></span></div>
             <p id="capacity-text" class="microcopy"></p>
@@ -173,13 +164,13 @@ app.innerHTML = `
 
         <div class="controls">
           <label class="field" for="size-input">
-            <span>最小导出尺寸</span>
+            <span data-i18n="size.label"></span>
             <input id="size-input" type="range" min="160" max="420" step="20" value="260" />
             <strong id="size-value">260 px</strong>
           </label>
 
           <label class="field" for="margin-input">
-            <span>留白</span>
+            <span data-i18n="margin.label"></span>
             <input id="margin-input" type="range" min="0" max="8" step="1" value="2" />
             <strong id="margin-value">2</strong>
           </label>
@@ -187,49 +178,49 @@ app.innerHTML = `
 
         <div class="controls controls-double">
           <label class="field" for="dark-color-input">
-            <span>前景色</span>
+            <span data-i18n="color.dark"></span>
             <input id="dark-color-input" type="color" value="#102a43" />
           </label>
 
           <label class="field" for="light-color-input">
-            <span>背景色</span>
+            <span data-i18n="color.light"></span>
             <input id="light-color-input" type="color" value="#fefbf4" />
           </label>
         </div>
 
         <div class="controls controls-double">
           <label class="field" for="ec-level-input">
-            <span>容错等级</span>
+            <span data-i18n="ec.label"></span>
             <select id="ec-level-input">
-              <option value="L">L · 约 7%</option>
-              <option value="M" selected>M · 约 15%</option>
-              <option value="Q">Q · 约 25%</option>
-              <option value="H">H · 约 30%</option>
+              <option value="L"></option>
+              <option value="M" selected></option>
+              <option value="Q"></option>
+              <option value="H"></option>
             </select>
           </label>
 
           <div class="field">
-            <span>说明</span>
-            <p id="ec-level-note" class="microcopy">等级越高越耐污损、越适合加 Logo，但图案更密。识别二维码时会自动沿用原码的等级。</p>
+            <span data-i18n="ec.noteLabel"></span>
+            <p id="ec-level-note" class="microcopy"></p>
           </div>
         </div>
 
         <div class="controls controls-double logo-row">
           <label class="field" for="logo-input">
-            <span>中心 Logo</span>
+            <span data-i18n="logo.label"></span>
             <input id="logo-input" type="file" accept="image/*" />
           </label>
 
           <div class="field logo-actions">
-            <span>Logo 操作</span>
-            <button id="remove-logo-button" type="button" class="ghost subtle">移除 Logo</button>
-            <p id="logo-name" class="microcopy">未上传 Logo</p>
+            <span data-i18n="logo.actions"></span>
+            <button id="remove-logo-button" type="button" class="ghost subtle" data-i18n="logo.remove"></button>
+            <p id="logo-name" class="microcopy"></p>
           </div>
         </div>
 
         <div class="actions">
-          <button id="download-button" type="button">下载 PNG</button>
-          <button id="clear-button" type="button" class="ghost">清空</button>
+          <button id="download-button" type="button"></button>
+          <button id="clear-button" type="button" class="ghost" data-i18n="actions.clear"></button>
         </div>
       </div>
     </section>
@@ -237,11 +228,11 @@ app.innerHTML = `
     <aside class="preview-panel">
       <div class="preview-card">
         <div class="preview-head">
-          <p>实时预览</p>
-          <span id="status-text">已生成</span>
+          <p data-i18n="preview.title"></p>
+          <span id="status-text"></span>
         </div>
-        <canvas id="qr-canvas" width="260" height="260" aria-label="二维码预览"></canvas>
-        <p id="hint-text" class="hint-text">二维码会随着输入自动更新。</p>
+        <canvas id="qr-canvas" width="260" height="260" data-i18n-aria-label="preview.aria"></canvas>
+        <p id="hint-text" class="hint-text"></p>
       </div>
     </aside>
   </main>
@@ -276,6 +267,61 @@ const MIN_PIXELS_PER_MODULE = 8;
 const DENSE_VERSION_WARNING = 25;
 const utf8Encoder = new TextEncoder();
 let renderToken = 0;
+const languageSwitch = document.querySelector('#language-switch');
+// Elements showing a translatable message; re-rendered when the language changes.
+const activeMessages = new Map();
+
+function setMessage(element, key, params = {}) {
+  activeMessages.set(element, { key, params });
+  element.textContent = t(key, params);
+}
+
+function renderLanguageSwitch() {
+  const current = getLanguage();
+  languageSwitch.innerHTML = LANGUAGES.map(
+    ({ code, label }) => `
+      <button type="button" class="language-option ${code === current ? 'is-active' : ''}" data-lang="${code}" aria-pressed="${code === current}">
+        ${label}
+      </button>
+    `
+  ).join('');
+}
+
+function applyStaticTranslations() {
+  const language = LANGUAGES.find(({ code }) => code === getLanguage());
+  document.documentElement.lang = language.htmlLang;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', t('meta.description'));
+
+  document.querySelectorAll('[data-i18n]').forEach((element) => {
+    element.textContent = t(element.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((element) => {
+    element.placeholder = t(element.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach((element) => {
+    element.setAttribute('aria-label', t(element.dataset.i18nAriaLabel));
+  });
+  [...ecLevelInput.options].forEach((option) => {
+    option.textContent = t('ec.option', { level: option.value, percent: EC_LEVEL_PERCENT[option.value] });
+  });
+}
+
+function applyLanguage() {
+  renderLanguageSwitch();
+  applyStaticTranslations();
+  activeMessages.forEach(({ key, params }, element) => {
+    element.textContent = t(key, params);
+  });
+  renderTemplateFields();
+  renderQrCode();
+}
+
+languageSwitch.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-lang]');
+  if (!button || button.dataset.lang === getLanguage()) return;
+  setLanguage(button.dataset.lang);
+  applyLanguage();
+});
 const decodeImageInput = document.querySelector('#decode-image-input');
 const decodeStatus = document.querySelector('#decode-status');
 const decodeResult = document.querySelector('#decode-result');
@@ -339,33 +385,40 @@ function renderTemplateFields() {
   const definition = templateDefinitions[state.template];
   const values = getTemplateValues(state.template);
 
-  templateHint.textContent = definition.hint;
+  templateHint.textContent = t(`templates.${state.template}.hint`);
 
   templateTabs.innerHTML = Object.entries(templateDefinitions)
     .map(
-      ([key, item]) => `
+      ([key]) => `
         <button
           type="button"
           class="template-tab ${key === state.template ? 'is-active' : ''}"
           data-template="${key}"
         >
-          ${item.label}
+          ${t(`templates.${key}.label`)}
         </button>
       `
     )
     .join('');
 
   if (!definition.fields) {
-    templateFields.innerHTML = '<p class="microcopy">自由输入模式下，可直接编辑下方内容。</p>';
+    templateFields.innerHTML = `<p class="microcopy">${t('templates.freeNote')}</p>`;
     return;
   }
 
   templateFields.innerHTML = definition.fields
     .map((field) => {
+      const labelKey = `templates.${state.template}.${field.key}`;
+      const label = escapeHtml(t(labelKey));
+      const translatedPlaceholder = t(`${labelKey}.placeholder`);
+      const placeholder = escapeHtml(
+        translatedPlaceholder === `${labelKey}.placeholder` ? field.placeholder ?? '' : translatedPlaceholder
+      );
+
       if (field.type === 'checkbox') {
         return `
           <label class="field field-inline" for="field-${field.key}">
-            <span>${field.label}</span>
+            <span>${label}</span>
             <input id="field-${field.key}" data-field-key="${field.key}" type="checkbox" ${values[field.key] ? 'checked' : ''} />
           </label>
         `;
@@ -374,13 +427,13 @@ function renderTemplateFields() {
       if (field.type === 'select') {
         return `
           <label class="field" for="field-${field.key}">
-            <span>${field.label}</span>
+            <span>${label}</span>
             <select id="field-${field.key}" data-field-key="${field.key}">
               ${field.options
                 .map(
                   (option) => `
                     <option value="${option.value}" ${String(values[field.key] ?? field.options[0].value) === option.value ? 'selected' : ''}>
-                      ${option.label}
+                      ${option.labelKey ? t(option.labelKey) : option.label}
                     </option>
                   `
                 )
@@ -394,11 +447,11 @@ function renderTemplateFields() {
 
       return `
         <label class="field" for="field-${field.key}">
-          <span>${field.label}</span>
+          <span>${label}</span>
           ${
             isLongField
-              ? `<textarea id="field-${field.key}" data-field-key="${field.key}" placeholder="${field.placeholder ?? ''}">${escapeHtml(values[field.key] ?? '')}</textarea>`
-              : `<input id="field-${field.key}" data-field-key="${field.key}" type="text" value="${escapeHtml(values[field.key] ?? '')}" placeholder="${field.placeholder ?? ''}" />`
+              ? `<textarea id="field-${field.key}" data-field-key="${field.key}" placeholder="${placeholder}">${escapeHtml(values[field.key] ?? '')}</textarea>`
+              : `<input id="field-${field.key}" data-field-key="${field.key}" type="text" value="${escapeHtml(values[field.key] ?? '')}" placeholder="${placeholder}" />`
           }
         </label>
       `;
@@ -489,7 +542,7 @@ function scanCanvasForQr(scanCanvas, context) {
   return result;
 }
 
-const EC_LEVEL_LABELS = { L: 'L（约 7%）', M: 'M（约 15%）', Q: 'Q（约 25%）', H: 'H（约 30%）' };
+const EC_LEVEL_PERCENT = { L: 7, M: 15, Q: 25, H: 30 };
 // Format-info error correction bits, per the QR spec: 01 = L, 00 = M, 11 = Q, 10 = H.
 const EC_LEVEL_BY_BITS = ['M', 'L', 'H', 'Q'];
 const FORMAT_INFO_CODES = Array.from({ length: 32 }, (_, data) => {
@@ -592,22 +645,22 @@ function detectErrorCorrectionLevel(pixels, result) {
   return best.distance <= 3 ? best.level : null;
 }
 
-function setErrorCorrectionLevel(level, note) {
+function setErrorCorrectionLevel(level, noteKey) {
   state.errorCorrectionLevel = level;
   ecLevelInput.value = level;
-  ecLevelNote.textContent = note;
+  setMessage(ecLevelNote, noteKey, { level, percent: EC_LEVEL_PERCENT[level] });
 }
 
 async function decodeQrImage(file) {
   if (!file.type.startsWith('image/')) {
-    throw new Error('请选择有效的图片文件。');
+    throw new Error('decode.invalidFile');
   }
 
   let image;
   try {
     image = await createImageBitmap(file);
   } catch {
-    throw new Error('图片读取失败，请换一张图片重试。');
+    throw new Error('decode.readFailed');
   }
 
   const scale = Math.min(1, 2400 / Math.max(image.width, image.height));
@@ -621,14 +674,14 @@ async function decodeQrImage(file) {
   const result = scanCanvasForQr(scanCanvas, context);
 
   if (!result) {
-    throw new Error('没有在这张图片中找到可识别的二维码。');
+    throw new Error('decode.notFound');
   }
 
   return { result, sourceCanvas: scanCanvas };
 }
 
 // Crop the detected QR code (plus a quiet-zone margin) out of the source image and show it.
-function showDecodedQr(sourceCanvas, location, caption) {
+function showDecodedQr(sourceCanvas, location, captionKey, captionParams = {}) {
   const corners = [
     location.topLeftCorner,
     location.topRightCorner,
@@ -656,7 +709,7 @@ function showDecodedQr(sourceCanvas, location, caption) {
   hasDecodedQr = true;
   decodedQrCanvas.hidden = false;
   cameraVideo.hidden = true;
-  decodePreviewCaption.textContent = caption;
+  setMessage(decodePreviewCaption, captionKey, captionParams);
   decodePreview.hidden = false;
   decodePreview.classList.remove('is-scanning');
 }
@@ -668,9 +721,12 @@ function showDecodedText(text, errorCorrectionLevel) {
   decodeResult.hidden = false;
 
   if (errorCorrectionLevel) {
-    setErrorCorrectionLevel(errorCorrectionLevel, `已沿用原二维码的容错等级 ${EC_LEVEL_LABELS[errorCorrectionLevel]}。`);
+    setErrorCorrectionLevel(errorCorrectionLevel, 'ec.noteMatched');
   } else {
-    ecLevelNote.textContent = `未能读取原二维码的容错等级，保持当前设置 ${EC_LEVEL_LABELS[state.errorCorrectionLevel]}。`;
+    setMessage(ecLevelNote, 'ec.noteUnknown', {
+      level: state.errorCorrectionLevel,
+      percent: EC_LEVEL_PERCENT[state.errorCorrectionLevel]
+    });
   }
 
   state.template = 'free';
@@ -697,16 +753,16 @@ async function processDecodeImage(file) {
     stopCameraScan();
   }
 
-  const sourceName = file.name ? `「${file.name}」` : '粘贴的图片';
-  decodeStatus.textContent = `正在识别${sourceName}中的二维码…`;
+  const name = file.name;
+  setMessage(decodeStatus, name ? 'decode.decodingFile' : 'decode.decodingPaste', { name });
   try {
     const { result, sourceCanvas } = await decodeQrImage(file);
-    showDecodedQr(sourceCanvas, result.location, `来自${sourceName}`);
+    showDecodedQr(sourceCanvas, result.location, name ? 'decode.captionFile' : 'decode.captionPaste', { name });
     showDecodedText(result.data, result.errorCorrectionLevel);
-    decodeStatus.textContent = `识别成功${file.name ? `：${file.name}` : '，来自粘贴的图片'}，已填入输入内容并重新生成二维码。`;
+    setMessage(decodeStatus, name ? 'decode.successFile' : 'decode.successPaste', { name });
   } catch (error) {
     clearDecodedPreview();
-    decodeStatus.textContent = error.message || '图片读取失败，请换一张图片重试。';
+    setMessage(decodeStatus, error.message?.startsWith('decode.') ? error.message : 'decode.readFailed');
   }
 }
 
@@ -752,21 +808,21 @@ function scanCameraFrame(timestamp) {
   const result = scanCanvasForQr(cameraScanCanvas, context);
 
   if (result) {
-    showDecodedQr(cameraScanCanvas, result.location, '来自摄像头');
+    showDecodedQr(cameraScanCanvas, result.location, 'camera.caption');
     showDecodedText(result.data, result.errorCorrectionLevel);
-    decodeStatus.textContent = '摄像头识别成功，已填入输入内容并重新生成二维码。';
+    setMessage(decodeStatus, 'camera.success');
     stopCameraScan();
   }
 }
 
 startCameraButton.addEventListener('click', async () => {
   if (!navigator.mediaDevices?.getUserMedia) {
-    decodeStatus.textContent = '当前浏览器不支持摄像头访问，请使用现代浏览器并通过 HTTPS 或 localhost 打开页面。';
+    setMessage(decodeStatus, 'camera.unsupported');
     return;
   }
 
   startCameraButton.disabled = true;
-  decodeStatus.textContent = '正在请求摄像头权限…';
+  setMessage(decodeStatus, 'camera.requesting');
   try {
     try {
       cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
@@ -777,32 +833,30 @@ startCameraButton.addEventListener('click', async () => {
     cameraVideo.srcObject = cameraStream;
     decodedQrCanvas.hidden = true;
     cameraVideo.hidden = false;
-    decodePreviewCaption.textContent = '将二维码置于画面中央';
+    setMessage(decodePreviewCaption, 'camera.scanningCaption');
     decodePreview.classList.add('is-scanning');
     decodePreview.hidden = false;
     await cameraVideo.play();
     stopCameraButton.disabled = false;
-    decodeStatus.textContent = '正在扫描，请将二维码对准摄像头。';
+    setMessage(decodeStatus, 'camera.scanning');
     lastCameraScanAt = 0;
     cameraFrame = requestAnimationFrame(scanCameraFrame);
   } catch (error) {
     stopCameraScan();
-    decodeStatus.textContent = error.name === 'NotAllowedError'
-      ? '摄像头权限被拒绝，请在浏览器设置中允许访问后重试。'
-      : '无法开启摄像头，请检查设备连接与浏览器权限。';
+    setMessage(decodeStatus, error.name === 'NotAllowedError' ? 'camera.denied' : 'camera.failed');
   }
 });
 
 stopCameraButton.addEventListener('click', () => {
   stopCameraScan();
-  decodeStatus.textContent = '已停止摄像头扫描。';
+  setMessage(decodeStatus, 'camera.stopped');
 });
 
 // Release the camera when the page is hidden or closed.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && cameraStream) {
     stopCameraScan();
-    decodeStatus.textContent = '页面切到后台，已自动停止摄像头扫描。';
+    setMessage(decodeStatus, 'camera.background');
   }
 });
 window.addEventListener('pagehide', () => {
@@ -841,16 +895,16 @@ pasteTarget.addEventListener('drop', async (event) => {
   if (imageFile) {
     await processDecodeImage(imageFile);
   } else {
-    decodeStatus.textContent = '请拖入图片文件。';
+    setMessage(decodeStatus, 'decode.dropNotImage');
   }
 });
 
 copyDecodedButton.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(decodedContent.textContent);
-    decodeStatus.textContent = '已复制识别内容。';
+    setMessage(decodeStatus, 'decode.copied');
   } catch {
-    decodeStatus.textContent = '复制失败，请手动选择并复制识别内容。';
+    setMessage(decodeStatus, 'decode.copyFailed');
   }
 });
 
@@ -863,10 +917,9 @@ function updateCapacityMeter(byteLength, version) {
   capacityMeter.classList.toggle('is-warning', !overflow && version !== null && version >= DENSE_VERSION_WARNING);
   capacityMeter.classList.toggle('is-over', overflow);
 
-  let text = `${byteLength} / ${maxBytes} 字节（容错等级 ${state.errorCorrectionLevel}）`;
+  let text = t('capacity.text', { bytes: byteLength, max: maxBytes, level: state.errorCorrectionLevel });
   if (version !== null) {
-    const modules = 17 + 4 * version;
-    text += ` · 版本 ${version}，${modules}×${modules} 模块`;
+    text += t('capacity.version', { version, modules: 17 + 4 * version });
   }
   capacityText.textContent = text;
 }
@@ -884,10 +937,10 @@ async function renderQrCode() {
     canvas.height = state.size;
     canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
     updateCapacityMeter(0, null);
-    statusText.textContent = '等待输入';
-    hintText.textContent = '先输入内容，再生成二维码。';
+    statusText.textContent = t('status.waiting');
+    hintText.textContent = t('hint.waiting');
     downloadButton.disabled = true;
-    downloadButton.textContent = '下载 PNG';
+    downloadButton.textContent = t('actions.download');
     return;
   }
 
@@ -898,17 +951,19 @@ async function renderQrCode() {
     canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
     updateCapacityMeter(byteLength, null);
     downloadButton.disabled = true;
-    downloadButton.textContent = '下载 PNG';
+    downloadButton.textContent = t('actions.download');
     const tooLong = /too big|cannot contain/i.test(error.message);
-    statusText.textContent = tooLong ? '超出容量' : '生成失败';
+    statusText.textContent = t(tooLong ? 'status.tooBig' : 'status.failed');
     if (tooLong) {
-      const maxBytes = MAX_BYTES_BY_LEVEL[state.errorCorrectionLevel];
-      const lowerLevel = state.errorCorrectionLevel !== 'L'
-        ? `，或把容错等级降到 L（最多约 ${MAX_BYTES_BY_LEVEL.L} 字节）`
-        : '';
-      hintText.textContent = `内容约 ${byteLength} 字节，超出容错等级 ${state.errorCorrectionLevel} 的上限（约 ${maxBytes} 字节）。请缩短内容${lowerLevel}。`;
+      const level = state.errorCorrectionLevel;
+      hintText.textContent = t(level === 'L' ? 'hint.tooBig' : 'hint.tooBigLower', {
+        bytes: byteLength,
+        level,
+        max: MAX_BYTES_BY_LEVEL[level],
+        maxL: MAX_BYTES_BY_LEVEL.L
+      });
     } else {
-      hintText.textContent = '当前输入无法转换为二维码，请调整后重试。';
+      hintText.textContent = t('hint.failed');
       console.error(error);
     }
     return;
@@ -938,17 +993,17 @@ async function renderQrCode() {
     await drawLogoOverlay();
 
     updateCapacityMeter(byteLength, qrData.version);
-    statusText.textContent = '已生成';
+    statusText.textContent = t('status.generated');
     hintText.textContent = qrData.version >= DENSE_VERSION_WARNING
-      ? `内容较多，二维码很密（版本 ${qrData.version}）。打印或展示时请尽量放大，摄像头可能难以识别。`
-      : '二维码已同步到预览区，可直接下载 PNG。';
+      ? t('hint.dense', { version: qrData.version })
+      : t('hint.ready');
     downloadButton.disabled = false;
-    downloadButton.textContent = `下载 PNG（${exportSize}×${exportSize} px）`;
+    downloadButton.textContent = t('actions.downloadSized', { size: exportSize });
   } catch (error) {
-    statusText.textContent = '生成失败';
-    hintText.textContent = '当前输入无法转换为二维码，请调整后重试。';
+    statusText.textContent = t('status.failed');
+    hintText.textContent = t('hint.failed');
     downloadButton.disabled = true;
-    downloadButton.textContent = '下载 PNG';
+    downloadButton.textContent = t('actions.download');
     console.error(error);
   }
 }
@@ -981,7 +1036,7 @@ lightColorInput.addEventListener('input', (event) => {
 });
 
 ecLevelInput.addEventListener('change', (event) => {
-  setErrorCorrectionLevel(event.target.value, `已手动设置容错等级 ${EC_LEVEL_LABELS[event.target.value]}。`);
+  setErrorCorrectionLevel(event.target.value, 'ec.noteManual');
   renderQrCode();
 });
 
@@ -995,12 +1050,12 @@ logoInput.addEventListener('change', async (event) => {
   try {
     state.logoImage = await readLogoFile(file);
     state.logoName = file.name;
-    logoName.textContent = `当前 Logo：${file.name}`;
+    setMessage(logoName, 'logo.current', { name: file.name });
     renderQrCode();
   } catch (error) {
     state.logoImage = null;
     state.logoName = '';
-    logoName.textContent = 'Logo 读取失败，请换一张图片。';
+    setMessage(logoName, 'logo.failed');
     console.error(error);
   }
 });
@@ -1009,7 +1064,7 @@ removeLogoButton.addEventListener('click', () => {
   state.logoImage = null;
   state.logoName = '';
   logoInput.value = '';
-  logoName.textContent = '未上传 Logo';
+  setMessage(logoName, 'logo.none');
   renderQrCode();
 });
 
@@ -1051,5 +1106,7 @@ clearButton.addEventListener('click', () => {
   contentInput.focus();
 });
 
-renderTemplateFields();
-renderQrCode();
+setMessage(decodeStatus, 'decode.initial');
+setMessage(ecLevelNote, 'ec.noteDefault');
+setMessage(logoName, 'logo.none');
+applyLanguage();
